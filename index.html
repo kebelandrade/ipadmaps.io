@@ -10,6 +10,8 @@
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,Helvetica,Arial,sans-serif}
 #mapa{position:absolute;top:0;bottom:0;left:0;right:320px;background:#222}
+#waze{position:absolute;top:0;left:0;bottom:0;right:320px;display:none;background:#222}
+#waze iframe{width:100%;height:100%;border:0}
 #panel{position:absolute;top:0;bottom:0;right:0;width:320px;text-align:center;background:#000;overflow:auto}
 #hora{font-size:54px;margin-top:20px}
 #vel{font-size:150px;font-weight:bold;line-height:1;margin-top:20px}
@@ -19,7 +21,7 @@ button{width:280px;height:60px;margin-top:14px;font-size:22px;border:0;border-ra
 #estado{color:#ffb020;font-size:18px;margin:14px 10px}
 .noche .leaflet-tile{-webkit-filter:invert(1) hue-rotate(180deg) brightness(.9)}
 @media (orientation:portrait){
-#mapa{right:0;bottom:45%}
+#mapa,#waze{right:0;bottom:45%}
 #panel{top:55%;width:100%}
 #hora{font-size:32px;margin-top:8px}
 #vel{font-size:100px;margin-top:0}
@@ -30,6 +32,7 @@ button{width:30%;margin:8px 1%}
 </head>
 <body>
 <div id="mapa"></div>
+<div id="waze"></div>
 <div id="panel">
   <div id="hora">--:--</div>
   <div id="vel">0</div>
@@ -37,6 +40,7 @@ button{width:30%;margin:8px 1%}
   <div class="d"><span id="dist">0.0</span> <span class="u">km recorridos</span></div>
   <div class="d"><span id="max">0</span> <span class="u">km/h máx.</span></div>
   <div class="d"><span id="rumbo">--</span> <span class="u">rumbo</span></div>
+  <button id="trafico">Ver tráfico</button>
   <button id="centrar">Centrar mapa</button>
   <button id="noche">Día / Noche</button>
   <button id="reiniciar">Reiniciar viaje</button>
@@ -125,6 +129,19 @@ button{width:30%;margin:8px 1%}
     el('estado').textContent = 'Este navegador no permite ubicación.';
   }
 
+  el('trafico').onclick = function () {
+    var w = el('waze');
+    if (w.style.display === 'block') {
+      w.style.display = 'none';
+      w.innerHTML = '';
+      this.textContent = 'Ver tráfico';
+      return;
+    }
+    var c = marca ? marca.getLatLng() : { lat: 14.6349, lng: -90.5069 };
+    w.innerHTML = '<iframe src="https://embed.waze.com/iframe?zoom=15&lat=' + c.lat + '&lon=' + c.lng + '&pin=1"></iframe>';
+    w.style.display = 'block';
+    this.textContent = 'Volver al mapa';
+  };
   el('centrar').onclick = function () {
     seguir = true;
     if (mapa && marca) { mapa.setView(marca.getLatLng(), 17); }
