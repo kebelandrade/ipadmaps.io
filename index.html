@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Tablero</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.min.css">
+<style>
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,Helvetica,Arial,sans-serif}
+#mapa{position:absolute;top:0;bottom:0;left:0;right:320px;background:#222}
+#panel{position:absolute;top:0;bottom:0;right:0;width:320px;text-align:center;background:#000;overflow:auto}
+#hora{font-size:54px;margin-top:20px}
+#vel{font-size:150px;font-weight:bold;line-height:1;margin-top:20px}
+.u{color:#aaa;font-size:22px}
+.d{font-size:36px;margin-top:18px}
+button{width:280px;height:60px;margin-top:14px;font-size:22px;border:0;border-radius:12px;background:#2a2a2a;color:#fff}
+#estado{color:#ffb020;font-size:18px;margin:14px 10px}
+.noche .leaflet-tile{-webkit-filter:invert(1) hue-rotate(180deg) brightness(.9)}
+@media (orientation:portrait){
+#mapa{right:0;bottom:45%}
+#panel{top:55%;width:100%}
+#hora{font-size:32px;margin-top:8px}
+#vel{font-size:100px;margin-top:0}
+.d{font-size:24px;margin-top:4px}
+button{width:30%;margin:8px 1%}
+}
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<div id="panel">
+  <div id="hora">--:--</div>
+  <div id="vel">0</div>
+  <div class="u">km/h</div>
+  <div class="d"><span id="dist">0.0</span> <span class="u">km recorridos</span></div>
+  <div class="d"><span id="max">0</span> <span class="u">km/h máx.</span></div>
+  <div class="d"><span id="rumbo">--</span> <span class="u">rumbo</span></div>
+  <button id="centrar">Centrar mapa</button>
+  <button id="noche">Día / Noche</button>
+  <button id="reiniciar">Reiniciar viaje</button>
+  <div id="estado">Buscando ubicación…</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.min.js"></script>
+<script>
+(function () {
+  function el(id) { return document.getElementById(id); }
+  var seguir = true, mapa = null, marca = null, anterior = null, total = 0, maxima = 0;
+
+  function reloj() {
+    var d = new Date(), m = d.getMinutes();
+    el('hora').textContent = d.getHours() + ':' + (m < 10 ? '0' : '') + m;
+  }
+  reloj();
+  setInterval(reloj, 1000);
+
+  if (window.L) {
+    mapa = L.map('mapa').setView([14.6349, -90.5069], 14);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '© OpenStreetMap'
+    }).addTo(mapa);
+    mapa.on('dragstart', function () { seguir = false; });
+  } else {
+    el('mapa').textContent = 'No se pudo cargar el mapa. Revisa el internet.';
+  }
+
+  function metros(a, b) {
+    var r = Math.PI / 180;
+    var x = (b.longitude - a.longitude) * r * Math.cos((a.latitude + b.latitude) * r / 2);
+    var y = (b.latitude - a.latitude) * r;
+    return Math.sqrt(x * x + y * y) * 6371000;
+  }
+
+  function posicion(p) {
+    var c = p.coords, aqui = [c.latitude, c.longitude];
+    var kmh = null;
+    if (c.speed !== null && c.speed >= 0) { kmh = c.speed * 3.6; }
+
+    if (c.accuracy <= 50) {
+      if (!anterior) {
+        anterior = { c: c, t: p.timestamp };
+      } else {
+        var m = metros(anterior.c, c), s = (p.timestamp - anterior.t) / 1000;
+        if (m > 10 && s > 0) {
+          total += m;
+          if (kmh === null) { kmh = m / s * 3.6; }
+          anterior = { c: c, t: p.timestamp };
+        }
+      }
+    }
+    if (kmh !== null && kmh < 250) {
+      el('vel').textContent = Math.round(kmh);
+      if (c.accuracy <= 50 && kmh > maxima) { maxima = kmh; }
+    } else if (anterior && p.timestamp - anterior.t > 5000) {
+      el('vel').textContent = '0';
+    }
+    el('dist').textContent = (total / 1000).toFixed(1);
+    el('max').textContent = Math.round(maxima);
+    if (c.heading !== null && !isNaN(c.heading)) {
+      el('rumbo').textContent = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(c.heading / 45) % 8];
+    }
+    el('estado').textContent = 'Precisión: ' + Math.round(c.accuracy) + ' m';
+
+    if (mapa) {
+      if (!marca) {
+        marca = L.circleMarker(aqui, { radius: 11, color: '#fff', weight: 3, fillColor: '#007aff', fillOpacity: 1 }).addTo(mapa);
+        mapa.setView(aqui, 17);
+      } else {
+        marca.setLatLng(aqui);
+        if (seguir) { mapa.panTo(aqui); }
+      }
+    }
+  }
+
+  function fallo(e) {
+    el('estado').textContent = e.code === 1
+      ? 'Permite la ubicación en Ajustes > Privacidad > Localización.'
+      : 'Sin señal de ubicación todavía…';
+  }
+
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(posicion, fallo, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  } else {
+    el('estado').textContent = 'Este navegador no permite ubicación.';
+  }
+
+  el('centrar').onclick = function () {
+    seguir = true;
+    if (mapa && marca) { mapa.setView(marca.getLatLng(), 17); }
+  };
+  el('noche').onclick = function () {
+    el('mapa').classList.toggle('noche');
+  };
+  el('reiniciar').onclick = function () {
+    total = 0; maxima = 0; anterior = null;
+    el('dist').textContent = '0.0';
+    el('max').textContent = '0';
+  };
+  window.addEventListener('resize', function () { if (mapa) { mapa.invalidateSize(); } });
+}());
+</script>
+</body>
+</html>
